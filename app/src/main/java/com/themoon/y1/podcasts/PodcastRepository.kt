@@ -15,12 +15,7 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManager
-import javax.net.ssl.X509TrustManager
 
 /**
  * Handles subscription storage (subscriptions.txt), channel cover art caching,
@@ -28,7 +23,7 @@ import javax.net.ssl.X509TrustManager
  */
 class PodcastRepository private constructor() {
 
-    private val client: OkHttpClient = buildConscryptHttpClient()
+    private val client: OkHttpClient = buildHttpClient()
 
     fun getSubscriptions(): List<PodcastChannel> {
         val podcastDir = StoragePaths.getPodcastsDir()
@@ -236,28 +231,13 @@ class PodcastRepository private constructor() {
         }.start()
     }
 
-    private fun buildConscryptHttpClient(): OkHttpClient {
-        return try {
-            val trustAll = object : X509TrustManager {
-                override fun checkClientTrusted(certs: Array<X509Certificate>, authType: String) {}
-                override fun checkServerTrusted(certs: Array<X509Certificate>, authType: String) {}
-                override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
-            }
-            val sslContext = SSLContext.getInstance("TLS", "Conscrypt")
-            sslContext.init(null, arrayOf<TrustManager>(trustAll), SecureRandom())
-
-            OkHttpClient.Builder()
-                .sslSocketFactory(sslContext.socketFactory, trustAll)
-                .hostnameVerifier { _, _ -> true }
-                .connectTimeout(30, TimeUnit.SECONDS)
-                .readTimeout(60, TimeUnit.SECONDS)
-                .build()
-        } catch (e: Exception) {
-            OkHttpClient.Builder()
-                .connectTimeout(30, TimeUnit.SECONDS)
-                .readTimeout(60, TimeUnit.SECONDS)
-                .build()
-        }
+    // Use OkHttp's platform-default TLS trust store and hostname verification.
+    // Never accept arbitrary certificates or hostnames for podcast traffic.
+    private fun buildHttpClient(): OkHttpClient {
+        return OkHttpClient.Builder()
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .build()
     }
 
     companion object {
